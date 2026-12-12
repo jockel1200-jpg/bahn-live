@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bahn-Verspätung live</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Archivo+Narrow:wght@500;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --u: calc(min(100vw, 100vh * 0.5625) / 100);
+    --red: #e3000f;
+    --black: #111;
+    --yellow: #ffe500;
+    --gray: #6b6b6b;
+    --big: "Anton", Impact, "Arial Narrow Bold", "Helvetica Neue", Arial, sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; background: #000; overflow: hidden; }
+  body {
+    display: flex; align-items: center; justify-content: center;
+    font-family: "Archivo Narrow", "Arial Narrow", "Helvetica Neue", Arial, sans-serif;
+    color: var(--black);
+  }
+  .stage {
+    position: relative;
+    width: calc(var(--u) * 100);
+    height: calc(var(--u) * 177.78);
+    background: #fff;
+    padding: 0 calc(var(--u) * 5) calc(var(--u) * 2.2);
+    display: flex; flex-direction: column; gap: calc(var(--u) * 1.5);
+    overflow: hidden;
+  }
+  .num { font-variant-numeric: tabular-nums; }
+  .big { font-family: var(--big); font-weight: 400; letter-spacing: 0.005em; }
+
+  .top {
+    display: flex; align-items: center; justify-content: space-between;
+    margin: 0 calc(var(--u) * -5); padding: calc(var(--u) * 2) calc(var(--u) * 5);
+    background: var(--red); color: #fff;
+  }
+  .live { display: inline-flex; align-items: center; gap: calc(var(--u) * 2); font-family: var(--big); font-size: calc(var(--u) * 5.4); letter-spacing: .03em; }
+  .live i { width: calc(var(--u) * 2.4); height: calc(var(--u) * 2.4); border-radius: 50%; background: #fff; animation: pulse 1.1s infinite; }
+  @keyframes pulse { 0%,100% { opacity: 1 } 50% { opacity: .2 } }
+  .clock { font-family: var(--big); font-size: calc(var(--u) * 5.4); }
+
+  h1 { font-family: var(--big); font-weight: 400; text-transform: uppercase; line-height: .95; margin-top: calc(var(--u) * 1); }
+  h1 .l1 { display: block; font-size: calc(var(--u) * 12.4); color: var(--black); }
+  h1 em {
+    display: inline-block; font-style: normal; font-size: calc(var(--u) * 8.6);
+    background: var(--red); color: #fff; padding: calc(var(--u) * 1) calc(var(--u) * 2.4) calc(var(--u) * .6);
+    transform: rotate(-1.6deg); margin-top: calc(var(--u) * 1.2); margin-left: calc(var(--u) * -1);
+    box-shadow: calc(var(--u) * 1.2) calc(var(--u) * 1.2) 0 var(--black);
+  }
+
+  .tag {
+    display: inline-block; background: var(--black); color: #fff; font-weight: 700;
+    font-size: calc(var(--u) * 3.1); letter-spacing: .06em; text-transform: uppercase;
+    padding: calc(var(--u) * .6) calc(var(--u) * 1.8);
+  }
+  .hero { border-top: calc(var(--u) * 1.4) solid var(--black); border-bottom: calc(var(--u) * .5) solid var(--black); padding: calc(var(--u) * 2) 0 calc(var(--u) * 1.8); }
+  .hero .value { font-family: var(--big); font-size: calc(var(--u) * 18.5); line-height: .92; color: var(--red); margin-top: calc(var(--u) * 1.4); letter-spacing: -0.01em; }
+  .hero .unit { font-family: var(--big); font-size: calc(var(--u) * 6.4); text-transform: uppercase; line-height: 1; }
+  .dur { font-size: calc(var(--u) * 4.2); font-weight: 700; margin-top: calc(var(--u) * 1); }
+  .meta { display: flex; gap: calc(var(--u) * 4); margin-top: calc(var(--u) * 1.6); font-size: calc(var(--u) * 3.6); font-weight: 500; color: var(--gray); }
+  .meta b { color: var(--black); font-weight: 700; }
+  .meta span { white-space: nowrap; }
+  .meta .rate { margin-left: auto; background: var(--yellow); color: var(--black); font-weight: 700; padding: 0 calc(var(--u) * 1.2); }
+
+  .topcard {
+    background: var(--yellow); display: flex; align-items: center; gap: calc(var(--u) * 3);
+    padding: calc(var(--u) * 2) calc(var(--u) * 3.6); border: calc(var(--u) * .7) solid var(--black);
+  }
+  .topcard .info { flex: 1; min-width: 0; }
+  .topcard .badge { font-size: calc(var(--u) * 3); white-space: nowrap; }
+  .topcard .train { font-family: var(--big); font-size: calc(var(--u) * 7); line-height: 1; margin-top: calc(var(--u) * 1); text-transform: uppercase; }
+  .topcard .route { font-size: calc(var(--u) * 3.6); font-weight: 700; margin-top: calc(var(--u) * .6); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .topcard .where { font-size: calc(var(--u) * 3); color: #444; margin-top: calc(var(--u) * .3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .topcard .delay { text-align: right; line-height: .9; }
+  .topcard .delay b { display: block; font-family: var(--big); font-weight: 400; font-size: calc(var(--u) * 12); color: var(--red); }
+  .topcard .delay span { font-family: var(--big); font-size: calc(var(--u) * 4.2); text-transform: uppercase; }
+  .topcard.flash { animation: flash 1.6s ease-out; }
+  @keyframes flash { 0%, 30%, 60% { background: var(--red); color: #fff; } 15%, 45%, 100% { background: var(--yellow); } }
+
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: calc(var(--u) * 1.8); }
+  .row { background: var(--black); color: #fff; padding: calc(var(--u) * 1.8) calc(var(--u) * 3); display: flex; flex-direction: column; gap: calc(var(--u) * .6); }
+  .row .label { font-weight: 700; font-size: calc(var(--u) * 3); text-transform: uppercase; letter-spacing: .05em; color: var(--yellow); }
+  .row .value { font-family: var(--big); font-size: calc(var(--u) * 8); line-height: 1; white-space: nowrap; }
+  .row .value small { font-size: calc(var(--u) * 3.4); margin-left: calc(var(--u) * .8); color: #bbb; }
+  .row .dur { font-size: calc(var(--u) * 2.9); font-weight: 500; margin-top: 0; color: #ccc; white-space: nowrap; }
+  .row.wide { grid-column: 1 / -1; flex-direction: row; align-items: center; justify-content: space-between; }
+  .row.wide .value { font-size: calc(var(--u) * 9); }
+  .row.total { background: var(--red); }
+  .row.total .label { color: #fff; }
+  .row.total .value small { color: #fff; }
+  .row.total .dur { color: #fff; }
+  .row.wide .left { display: flex; flex-direction: column; gap: calc(var(--u) * .6); }
+
+  .foot { margin-top: auto; font-size: calc(var(--u) * 2.6); line-height: 1.4; color: var(--gray); }
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="top">
+    <span class="live"><i></i>LIVE</span>
+    <span class="clock num" id="clock">--:--:--</span>
+  </div>
+
+  <h1 id="headline"><span class="l1">Pünktlich?</span><em>Nicht in Deutschland!</em></h1>
+
+  <div class="hero">
+    <span class="tag">Heute schon</span>
+    <div class="value num" id="v-day">0</div>
+    <div class="unit">Minuten Verspätung!</div>
+    <div class="dur" id="d-day">&nbsp;</div>
+    <div class="meta">
+      <span><b class="num" id="t-day">0</b> verspätete Züge</span>
+      <span><b class="num" id="c-day">0</b> Ausfälle</span>
+      <span class="rate" id="rate"></span>
+    </div>
+  </div>
+
+  <div class="topcard" id="topcard" style="display:none">
+    <div class="info">
+      <div class="badge"><span class="tag">⚠ Größte Verspätung jetzt</span></div>
+      <div class="train" id="top-train"></div>
+      <div class="route" id="top-route"></div>
+      <div class="where" id="top-where"></div>
+    </div>
+    <div class="delay"><b class="num" id="top-delay"></b><span>Minuten</span></div>
+  </div>
+
+  <div class="grid">
+    <div class="row">
+      <span class="label">Diese Woche</span>
+      <div class="value num"><span id="v-week">0</span><small>Min.</small></div>
+      <span class="dur" id="d-week">&nbsp;</span>
+    </div>
+    <div class="row">
+      <span class="label">Dieser Monat</span>
+      <div class="value num"><span id="v-month">0</span><small>Min.</small></div>
+      <span class="dur" id="d-month">&nbsp;</span>
+    </div>
+    <div class="row wide ">
+      <span class="left"><span class="label">Dieses Jahr</span><span class="dur" id="d-year">&nbsp;</span></span>
+      <div class="value num"><span id="v-year">0</span><small>Min.</small></div>
+    </div>
+    <div class="row wide total">
+      <span class="left"><span class="label" id="l-total">Seit Start</span><span class="dur" id="d-total">&nbsp;</span></span>
+      <div class="value num"><span id="v-total">0</span><small>Min.</small></div>
+    </div>
+  </div>
+
+  <div class="foot" id="foot">Lade Daten …</div>
+</div>
+
+<script>
+(() => {
+  const PERIODS = ["day", "week", "month", "year", "total"];
+  const POLL_MS = 60 * 1000;
+  const fmt = new Intl.NumberFormat("de-DE");
+  const $ = id => document.getElementById(id);
+  const params = new URLSearchParams(location.search);
+
+  function dataUrl() {
+    if (params.get("data")) return params.get("data");
+    const m = location.hostname.match(/^([^.]+)\.github\.io$/i);
+    const repo = location.pathname.split("/").filter(Boolean)[0];
+    if (m && repo) return `https://raw.githubusercontent.com/${m[1]}/${repo}/data/stats.json`;
+    return null;
+  }
+  const URL_ = dataUrl();
+  const DEMO = params.has("demo") || !URL_;
+  const ANIM_MS = DEMO ? 5000 : 10 * 60 * 1000;   // so lange zählt die Anzeige bis zum neuen Stand hoch
+
+  // ---------- Anzeige-Zustand mit sanftem Hochzählen
+  const anim = {};
+  PERIODS.forEach(p => anim[p] = { key: null, from: 0, to: 0, t0: 0, shown: 0 });
+
+  function setTarget(p, key, value, instant) {
+    const a = anim[p];
+    const now = performance.now();
+    if (a.key !== key || instant || value < a.shown) {
+      Object.assign(a, { key, from: value, to: value, t0: now, shown: value });
+      if (instant === "intro") Object.assign(a, { from: 0, shown: 0, t0: now, dur: 2500 });
+      else a.dur = 1;
+      return;
+    }
+    if (value === a.to) return;
+    Object.assign(a, { from: a.shown, to: value, t0: now, dur: ANIM_MS });
+  }
+
+  function duration(min, n) {
+    min = Math.floor(min);
+    const y = Math.floor(min / 525600); min -= y * 525600;
+    const d = Math.floor(min / 1440); min -= d * 1440;
+    const h = Math.floor(min / 60); const m = min % 60;
+    const parts = [];
+    if (y) parts.push(`${fmt.format(y)} ${y === 1 ? "Jahr" : "Jahre"}`);
+    if (d) parts.push(`${fmt.format(d)} ${d === 1 ? "Tag" : "Tage"}`);
+    if (h) parts.push(`${h} Std.`);
+    if (!y && m) parts.push(`${m} Min.`);
+    return parts.length ? "= " + parts.slice(0, n || 3).join(" ") : "\u00a0";
+  }
+
+  function frame() {
+    const now = performance.now();
+    PERIODS.forEach(p => {
+      const a = anim[p];
+      const k = Math.min(1, (now - a.t0) / (a.dur || 1));
+      a.shown = a.from + (a.to - a.from) * k;
+      const v = Math.floor(a.shown);
+      $("v-" + p).textContent = fmt.format(v);
+      $("d-" + p).textContent = duration(v, p === "day" ? 3 : 2);
+    });
+    requestAnimationFrame(frame);
+  }
+
+  function clock() {
+    $("clock").textContent = new Date().toLocaleTimeString("de-DE", { timeZone: "Europe/Berlin" });
+  }
+
+  function dateDE(iso) {
+    return new Date(iso).toLocaleDateString("de-DE", { timeZone: "Europe/Berlin", day: "2-digit", month: "2-digit", year: "numeric" });
+  }
+  function timeDE(iso) {
+    return new Date(iso).toLocaleTimeString("de-DE", { timeZone: "Europe/Berlin", hour: "2-digit", minute: "2-digit" });
+  }
+
+  let lastUpdated = null, first = true;
+  function render(s) {
+    if (!s || !s.periods) return;
+    if (s.updated === lastUpdated) return;
+    lastUpdated = s.updated;
+    PERIODS.forEach(p => setTarget(p, s.periods[p].key, s.periods[p].minutes, first ? "intro" : false));
+    first = false;
+    $("t-day").textContent = fmt.format(s.periods.day.trains);
+    $("c-day").textContent = fmt.format(s.periods.day.cancelled);
+    $("l-total").textContent = "Seit " + dateDE(s.started);
+
+    const h = (s.history || []).slice(-6);
+    if (h.length >= 2) {
+      const span = (new Date(h[h.length - 1].t) - new Date(h[0].t)) / 3600000;
+      const sum = h.slice(1).reduce((a, x) => a + x.m, 0);
+      if (span > 0) $("rate").textContent = `+${fmt.format(Math.round(sum / span))} pro Std.`;
+    }
+
+    const t = s.top;
+    if (t && t.train) {
+      const sig = t.train + t.delay + t.at;
+      $("topcard").style.display = "flex";
+      $("top-train").textContent = t.train;
+      $("top-route").textContent = (t.from && t.to && t.from !== t.to) ? `${t.from} → ${t.to}` : (t.to || "");
+      $("top-where").textContent = `gemessen in ${t.station}, ${timeDE(t.at)} Uhr`;
+      $("top-delay").textContent = "+" + fmt.format(t.delay);
+      if (render.sig && render.sig !== sig) { const c = $("topcard"); c.classList.remove("flash"); void c.offsetWidth; c.classList.add("flash"); }
+      render.sig = sig;
+    } else {
+      $("topcard").style.display = "none";
+    }
+
+    $("foot").innerHTML =
+      `${fmt.format(s.stations)} Bahnhöfe · nur DB Fernverkehr, DB Regio &amp; S-Bahn · höchste Verspätung je Zug<br>` +
+      `Stand ${timeDE(s.updated)} Uhr · Daten: DB InfraGO OpenBoards · inoffiziell`;
+  }
+
+  async function poll() {
+    try {
+      const r = await fetch(URL_ + (URL_.includes("?") ? "&" : "?") + "t=" + Date.now(), { cache: "no-store" });
+      if (r.ok) render(await r.json());
+      else if (first) $("foot").textContent = "Warte auf die ersten Daten …";
+    } catch (e) {
+      if (first) $("foot").textContent = "Warte auf die ersten Daten …";
+    }
+  }
+
+  // ---------- Demo-Modus (ohne echte Daten)
+  function demo() {
+    const start = new Date(); start.setDate(start.getDate() - 23);
+    const base = { day: 38420, week: 211300, month: 702950, year: 8211300, total: 1093200 };
+    const t0 = Date.now();
+    const tick = () => {
+      const add = Math.round((Date.now() - t0) / 1000 * 3.2);
+      const periods = {};
+      PERIODS.forEach(p => periods[p] = { key: p, minutes: base[p] + add, trains: 2143 + Math.floor(add / 9), cancelled: 87 + Math.floor(add / 400) });
+      const now = new Date();
+      render({
+        updated: now.toISOString(), started: start.toISOString(), stations: 5388, periods,
+        top: { train: "ICE 1007", from: "Hamburg-Altona", to: "München Hbf", station: "Fulda", delay: 143, at: new Date(now - 420000).toISOString() },
+        history: [{ t: new Date(now - 3600000).toISOString(), m: 0 }, { t: now.toISOString(), m: 11500 }],
+      });
+    };
+    tick();
+    setInterval(tick, 5000);
+  }
+
+  setInterval(clock, 1000); clock();
+  requestAnimationFrame(frame);
+  if (DEMO) { demo(); }
+  else { poll(); setInterval(poll, POLL_MS); }
+})();
+</script>
+</body>
+</html>
