@@ -1,0 +1,61 @@
+name: DB Verspaetung sammeln
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: collect
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Bisherige Daten laden
+        run: |
+          mkdir -p data
+          if git fetch --depth=1 origin data 2>/dev/null; then
+            git show origin/data:state.json.gz > data/state.json.gz || rm -f data/state.json.gz
+          fi
+
+      - name: Bahnhofsliste laden
+        run: |
+          if [ ! -f collector/stations.json ]; then
+            npm pack db-stations@5 --silent >/dev/null
+            tar xzf db-stations-*.tgz
+            cp package/full.ndjson collector/full.ndjson
+          fi
+
+      - name: Verspaetungen sammeln
+        env:
+          DB_CLIENT_ID: ${{ secrets.DB_CLIENT_ID }}
+          DB_API_KEY: ${{ secrets.DB_API_KEY }}
+        run: python3 collector/collect.py data
+
+      - name: Daten speichern
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cd data
+          git init -q
+          git checkout -q -b data
+          git config user.name "verspaetungs-bot"
+          git config user.email "verspaetungs-bot@users.noreply.github.com"
+          git add state.json.gz stats.json
+          git commit -q -m "Daten $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push -q -f "https://x-access-token:${TOKEN}@github.com/${{ github.repository }}.git" data
+
+      - name: Zeitplan aktiv halten
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/collect.yml/enable" || true
