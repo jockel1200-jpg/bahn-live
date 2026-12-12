@@ -33,6 +33,8 @@ CHUNK = 1400               # so viele weitere Bahnhöfe pro Lauf (reihum)
 WINDOW_BACK = 120          # Minuten zurück
 WINDOW_AHEAD = 5
 TOP_WINDOW = 60            # "Größte Verspätung jetzt": letzte 60 Minuten
+RECENT_WINDOW = 60         # Pünktlichkeit "aktuell": Ankünfte der letzten 60 Minuten
+LATE_FROM = 6              # ab 6 Minuten gilt ein Zug als verspätet (wie bei der DB)
 DB_NAME = re.compile(r"(^|\W)DB(\W|$)|S-Bahn (Berlin|Hamburg)", re.I)
 
 
@@ -66,7 +68,7 @@ def train_label(tr):
     cat = (tr.get("category") or "").strip()
     line = ((tr.get("line") or {}).get("name") or "").strip()
     if line:
-        return line if line.upper().startswith(cat.upper()) else f"{cat} {line}".strip()
+        return line if line[:1].isalpha() else f"{cat} {line}".strip()
     return f"{cat} {tr.get('journeyNumber', '')}".strip()
 
 
@@ -135,7 +137,7 @@ def fetch_station(api, eva, start, end, depth=0):
 
 
 # ---------------------------------------------------------------- Auswerten
-def apply_board(state, board, now, top):
+def apply_board(state, board, now, top, recent=None):
     admins = {a.get("administrationId"): a for a in board.get("administrations") or []}
     names = {}
     for sp in board.get("stopPlaces") or []:
@@ -164,6 +166,8 @@ def apply_board(state, board, now, top):
             t = parse_iso(a["time"])
             if t <= now:
                 delay = int((t - ts).total_seconds() // 60)
+                if recent is not None and t >= now - timedelta(minutes=RECENT_WINDOW):
+                    recent[jid] = max(recent.get(jid, -999), delay)
                 if delay > rec["m"]:
                     if rec["m"] == 0:
                         add_trains += 1
@@ -216,7 +220,7 @@ def prune(state, now):
     state["history"] = state.get("history", [])[-200:]
 
 
-def build_stats(state, now, top):
+def build_stats(state, now, top, current=None):
     periods = {}
     for period, key in period_keys(now).items():
         periods[period] = {"key": key, **state["counters"].get(period, {}).get(key, empty_bucket())}
@@ -229,6 +233,7 @@ def build_stats(state, now, top):
         "lastDays": [{"key": k, **days[k]} for k in sorted(days)[-14:]],
         "history": state.get("history", [])[-36:],
         "top": top or None,
+        "current": current,
         "method": "Höchste gemessene Ankunftsverspätung je Zug, nur DB-Züge",
         "source": "DB API Marketplace – OpenBoards (DB InfraGO)",
     }
@@ -273,6 +278,7 @@ def main():
     api = Api(cid, key)
     start, end = now - timedelta(minutes=WINDOW_BACK), now + timedelta(minutes=WINDOW_AHEAD)
     top = {}
+    recent = {}
     tot = [0, 0, 0]
     done = 0
     stop = threading.Event()
@@ -292,7 +298,7 @@ def main():
                 continue
             done += 1
             for b in boards:
-                m, tr, c = apply_board(state, b, datetime.now(TZ), top)
+                m, tr, c = apply_board(state, b, datetime.now(TZ), top, recent)
                 tot[0] += m
                 tot[1] += tr
                 tot[2] += c
@@ -302,7 +308,10 @@ def main():
     now = datetime.now(TZ)
     state["history"].append({"t": now.isoformat(timespec="minutes"), "m": tot[0]})
     prune(state, now)
-    stats = build_stats(state, now, top)
+    late = sum(1 for d in recent.values() if d >= LATE_FROM)
+    current = {"windowMin": RECENT_WINDOW, "lateFrom": LATE_FROM, "trains": len(recent), "late": late,
+               "pct": round(100 * late / len(recent), 1) if recent else None}
+    stats = build_stats(state, now, top, current)
 
     with gzip.open(state_path, "wt", encoding="utf-8") as f:
         json.dump(state, f, separators=(",", ":"), ensure_ascii=False)
